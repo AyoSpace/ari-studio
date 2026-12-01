@@ -2,7 +2,10 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
 
 import React, { useState, useRef } from "react";
-import { Sparkles, Mic, Image as ImageIcon, Layers, ChevronRight, SlidersHorizontal, Loader2, User, Shirt, X } from "lucide-react";
+import {
+  Sparkles, Mic, Image as ImageIcon, SlidersHorizontal, Loader2, User, Shirt,
+  X, Gem, Camera, Download, 
+} from "lucide-react";
 
 interface AcieData {
   concept_title: string;
@@ -19,50 +22,89 @@ interface AcieData {
   degraded?: boolean;
 }
 
+type Kind = "garment" | "skirt" | "outfit" | "jewelry";
+
+const KINDS: Record<Kind, { label: string; starters: string[] }> = {
+  garment: {
+    label: "Dress & cloth",
+    starters: ["A flowing floor-length dress", "Black leather baggy trousers", "A tailored agbada jacket"],
+  },
+  skirt: {
+    label: "Skirt",
+    starters: ["A pleated midi skirt", "A sculpted mermaid skirt", "A mini skirt with a bold print"],
+  },
+  outfit: {
+    label: "Full outfit",
+    starters: ["A full streetwear outfit, head to toe", "An evening look with heels", "A matching two-piece set"],
+  },
+  jewelry: {
+    label: "Jewellery",
+    starters: ["A gold chain necklace", "A sapphire ring in silver", "Rose gold hoop earrings with diamonds"],
+  },
+};
+
+const GEMS = ["Gold", "Silver", "Rose gold", "Diamond", "Pink diamond", "Yellow diamond", "Black diamond", "Sapphire"];
+const SCENES = [
+  "on a sunlit Lagos street",
+  "on a white studio background",
+  "golden hour rooftop",
+  "garden party",
+  "neon night club",
+];
+
 export default function ARIStudio() {
   const [prompt, setPrompt] = useState("");
+  const [kind, setKind] = useState<Kind>("garment");
   const [viewMode, setViewMode] = useState<"2d" | "3d">("2d");
   const [displayMode, setDisplayMode] = useState<"ghost_mannequin" | "human_model">("ghost_mannequin");
   const [loading, setLoading] = useState(false);
   const [isListening, setIsListening] = useState(false);
   const [fabricFile, setFabricFile] = useState<File | null>(null);
   const [fabricPreview, setFabricPreview] = useState<string | null>(null);
+  const [personFile, setPersonFile] = useState<File | null>(null);
+  const [personPreview, setPersonPreview] = useState<string | null>(null);
   const [acieData, setAcieData] = useState<AcieData | null>(null);
   const [error, setError] = useState<string | null>(null);
 
-  const fileInputRef = useRef<HTMLInputElement>(null);
+  const fabricInputRef = useRef<HTMLInputElement>(null);
+  const personInputRef = useRef<HTMLInputElement>(null);
 
-  // 1. Browser Voice-to-Text Integration
+  const addToPrompt = (text: string) => setPrompt((prev) => (prev.trim() ? `${prev.trim()}, ${text}` : text));
+
   const handleVoiceInput = () => {
     if (!("webkitSpeechRecognition" in window) && !("SpeechRecognition" in window)) {
-      alert("Speech recognition is not supported in this browser.");
+      setError("Voice input is not supported in this browser. Try Chrome.");
       return;
     }
     const SpeechRecognition = (window as any).SpeechRecognition || (window as any).webkitSpeechRecognition;
     const recognition = new SpeechRecognition();
     recognition.continuous = false;
     recognition.interimResults = false;
-
     recognition.onstart = () => setIsListening(true);
     recognition.onend = () => setIsListening(false);
     recognition.onresult = (event: any) => {
       const transcript = event.results[0][0].transcript;
       setPrompt((prev) => (prev ? `${prev} ${transcript}` : transcript));
     };
-
     recognition.start();
   };
 
-  // 2. Fabric Photo Attachment Handler
-  const handleFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
-    if (e.target.files && e.target.files[0]) {
-      const file = e.target.files[0];
+  const handleFabricChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (file) {
       setFabricFile(file);
       setFabricPreview(URL.createObjectURL(file));
     }
   };
 
-  // 3. Multi-Modal Synthesis Call
+  const handlePersonChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (file) {
+      setPersonFile(file);
+      setPersonPreview(URL.createObjectURL(file));
+    }
+  };
+
   const handleSynthesize = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!prompt.trim()) return;
@@ -72,9 +114,8 @@ export default function ARIStudio() {
     const formData = new FormData();
     formData.append("prompt", prompt);
     formData.append("display_mode", displayMode);
-    if (fabricFile) {
-      formData.append("fabric_image", fabricFile);
-    }
+    if (fabricFile) formData.append("fabric_image", fabricFile);
+    if (personFile) formData.append("person_image", personFile);
 
     const apiBase = process.env.NEXT_PUBLIC_API_URL ?? "http://127.0.0.1:8000";
     const controller = new AbortController();
@@ -86,13 +127,8 @@ export default function ARIStudio() {
         body: formData,
         signal: controller.signal,
       });
-
-      if (!res.ok) {
-        throw new Error(`Server returned status ${res.status}`);
-      }
-
-      const data = await res.json();
-      setAcieData(data);
+      if (!res.ok) throw new Error(`Server returned status ${res.status}`);
+      setAcieData(await res.json());
     } catch (err) {
       console.error("Failed to fetch:", err);
       setError(
@@ -107,304 +143,245 @@ export default function ARIStudio() {
   };
 
   return (
-    <div className="min-h-screen bg-[#07080B] text-[#F3F4F6] font-sans antialiased flex flex-col selection:bg-[#D4AF37]/20 selection:text-[#D4AF37]">
+    <div className="ari-root min-h-screen flex flex-col antialiased">
+      <style>{`
+        @import url('https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,600;12..96,800&family=DM+Sans:wght@400;500;600&display=swap');
+        .ari-root {
+          --ink: #16102e; --paper: #ffffff; --mist: #f6f3ff; --line: #e7e1fa;
+          --pink: #ff3d8b; --sun: #ffb400; --violet: #7b3ff2; --mint: #12d6a8; --sky: #2db7ff;
+          --grad: linear-gradient(120deg, var(--pink), var(--sun));
+          --grad-wild: linear-gradient(120deg, var(--violet), var(--pink) 45%, var(--sun));
+          background: var(--paper); color: var(--ink);
+          font-family: 'DM Sans', system-ui, sans-serif; position: relative; overflow-x: hidden;
+        }
+        .ari-display { font-family: 'Bricolage Grotesque', 'DM Sans', system-ui, sans-serif; letter-spacing: -0.03em; }
+        .ari-blob { position: absolute; border-radius: 9999px; filter: blur(70px); opacity: .45; pointer-events: none; z-index: 0;
+          animation: ari-drift 18s ease-in-out infinite alternate; }
+        @keyframes ari-drift { to { transform: translate(40px, -30px) scale(1.12); } }
+        .ari-gradtext { background: var(--grad-wild); -webkit-background-clip: text; background-clip: text; color: transparent; }
+        .ari-card { background: var(--paper); border: 2px solid var(--ink); border-radius: 24px; box-shadow: 6px 6px 0 var(--ink); }
+        .ari-chip { border: 2px solid var(--ink); border-radius: 9999px; background: var(--paper); font-weight: 600; font-size: 13px;
+          padding: 7px 14px; transition: transform .15s, background .15s, box-shadow .15s; box-shadow: 2px 2px 0 var(--ink); }
+        .ari-chip:hover { transform: translate(-1px,-1px) rotate(-1.5deg); box-shadow: 3px 3px 0 var(--ink); background: var(--mist); }
+        .ari-chip[data-on="true"] { background: var(--ink); color: var(--paper); }
+        .ari-icon-btn { display:inline-flex; align-items:center; gap:6px; padding: 9px 12px; border-radius: 14px; border: 2px solid var(--line);
+          font-size: 13px; font-weight: 600; transition: all .15s; background: var(--paper); }
+        .ari-icon-btn:hover { border-color: var(--ink); background: var(--mist); }
+        .ari-go { background: var(--grad); border: 2px solid var(--ink); border-radius: 16px; box-shadow: 4px 4px 0 var(--ink);
+          font-weight: 700; padding: 13px 22px; display:inline-flex; align-items:center; gap:8px; transition: transform .15s, box-shadow .15s; }
+        .ari-go:hover:not(:disabled) { transform: translate(-2px,-2px); box-shadow: 6px 6px 0 var(--ink); }
+        .ari-go:active:not(:disabled) { transform: translate(2px,2px); box-shadow: 1px 1px 0 var(--ink); }
+        .ari-go:disabled { opacity: .6; cursor: wait; }
+        .ari-grid-paper { background-color: var(--mist);
+          background-image: radial-gradient(var(--line) 1.5px, transparent 1.5px); background-size: 22px 22px; }
+        .ari-psy { background: conic-gradient(from 0deg, var(--pink), var(--sun), var(--mint), var(--sky), var(--violet), var(--pink));
+          animation: ari-spin 3s linear infinite; }
+        @keyframes ari-spin { to { transform: rotate(360deg); } }
+        .ari-sticker { transform: rotate(-2deg); }
+        .ari-card textarea::placeholder { color: #8a82a8; }
+        .ari-root :focus-visible { outline: 3px solid var(--violet); outline-offset: 2px; }
+        @media (prefers-reduced-motion: reduce) { .ari-blob, .ari-psy { animation: none; } .ari-chip:hover { transform: none; } }
+      `}</style>
+
+      <div className="ari-blob" style={{ width: 460, height: 460, top: -140, right: -120, background: "var(--pink)" }} />
+      <div className="ari-blob" style={{ width: 420, height: 420, bottom: -160, left: -140, background: "var(--sky)", animationDelay: "-6s" }} />
+      <div className="ari-blob" style={{ width: 300, height: 300, top: "40%", left: "38%", background: "var(--sun)", opacity: 0.28, animationDelay: "-11s" }} />
+
       {/* Header */}
-      <header className="h-20 border-b border-[#161922] px-8 flex items-center justify-between bg-[#07080B]/90 backdrop-blur-md sticky top-0 z-50">
-        <div className="flex items-center space-x-3">
-          <span className="font-serif text-2xl tracking-[0.2em] font-medium text-[#F3F4F6] uppercase">
-            ARI Studio
-          </span>
-          <span className="w-1.5 h-1.5 rounded-full bg-[#D4AF37]" />
-          <span className="text-[10px] uppercase tracking-[0.25em] text-[#8C94A6] font-light">
-            Creative Intelligence
-          </span>
+      <header className="relative z-10 px-5 sm:px-8 h-20 flex items-center justify-between">
+        <div className="flex items-center gap-3">
+          <span className="ari-display text-3xl font-extrabold">ARI</span>
+          <span className="ari-display text-3xl font-extrabold ari-gradtext">Studio</span>
         </div>
-
-        <nav className="hidden md:flex items-center space-x-8 text-[11px] uppercase tracking-[0.2em] text-[#8C94A6] font-medium">
-          <a href="#" className="hover:text-[#F3F4F6] transition-colors">Studio</a>
-          <a href="#" className="hover:text-[#F3F4F6] transition-colors">ACIE Engine</a>
-          <a href="#" className="hover:text-[#F3F4F6] transition-colors">Knowledge Graph</a>
-          <a href="#" className="hover:text-[#F3F4F6] transition-colors">Archive</a>
+        <nav className="hidden md:flex items-center gap-2 text-sm font-semibold">
+          {["Studio", "Collections", "Archive"].map((n, i) => (
+            <a key={n} href="#" className={`px-4 py-2 rounded-full ${i === 0 ? "bg-[var(--ink)] text-white" : "hover:bg-[var(--mist)]"}`}>{n}</a>
+          ))}
         </nav>
-
-        <button className="text-[11px] uppercase tracking-[0.15em] px-6 py-2.5 rounded-full bg-[#0E1017] border border-[#1A1F2C] hover:border-[#D4AF37]/40 text-[#F3F4F6] transition-all">
-          Workspace
-        </button>
+        <button className="ari-chip">Workspace</button>
       </header>
 
-      {/* Main Grid */}
-      <main className="flex-1 grid grid-cols-1 lg:grid-cols-12 gap-8 p-8 max-w-[1700px] mx-auto w-full">
-        {/* Control Panel */}
-        <section className="lg:col-span-5 flex flex-col justify-between space-y-8">
-          <div className="space-y-6">
-            <div className="space-y-2">
-              <span className="text-[10px] uppercase tracking-[0.3em] text-[#D4AF37] font-semibold">
-                Global Rhythm • African Heartbeat
-              </span>
-              <h1 className="font-serif text-3xl md:text-4xl font-normal text-[#F3F4F6] leading-[1.15]">
-                Synthesize High Fashion Concepts.
-              </h1>
-              <p className="text-xs text-[#8C94A6] font-light leading-relaxed">
-                Express mood, voice directives, or fabric reference photos. ACIE traverses structural textiles, silhouettes, and material drapes automatically.
-              </p>
-            </div>
-
-            {/* Presentation Mode Selector */}
-            <div className="flex items-center space-x-2 bg-[#0E1017] p-1.5 rounded-xl border border-[#1A1F2C] w-fit">
-              <button
-                onClick={() => setDisplayMode("ghost_mannequin")}
-                className={`flex items-center space-x-2 px-3 py-1.5 rounded-lg text-[10px] uppercase tracking-wider transition-all ${
-                  displayMode === "ghost_mannequin" ? "bg-[#1A1F2C] text-[#D4AF37] font-medium" : "text-[#8C94A6]"
-                }`}
-              >
-                <Shirt className="w-3.5 h-3.5" />
-                <span>Floating Concept</span>
-              </button>
-              <button
-                onClick={() => setDisplayMode("human_model")}
-                className={`flex items-center space-x-2 px-3 py-1.5 rounded-lg text-[10px] uppercase tracking-wider transition-all ${
-                  displayMode === "human_model" ? "bg-[#1A1F2C] text-[#D4AF37] font-medium" : "text-[#8C94A6]"
-                }`}
-              >
-                <User className="w-3.5 h-3.5" />
-                <span>On Model (Optional)</span>
-              </button>
-            </div>
-
-            {/* Prompt Input Box */}
-            <div className="relative rounded-2xl bg-[#0E1017] border border-[#1A1F2C] p-5 focus-within:border-[#D4AF37]/50 transition-all shadow-xl space-y-3">
-              <textarea
-  rows={3}
-  value={prompt}
-  onChange={(e) => setPrompt(e.target.value)}
-  placeholder="ARI, create a black leather baggy trouser with grey leather patch in the ankle lengths..."
-  className="w-full bg-transparent text-sm text-[#F3F4F6] placeholder-[#8C94A6]/40 focus:outline-none resize-none font-light leading-relaxed"
-  suppressHydrationWarning
-  spellCheck={false}
-/>
-
-              {/* Fabric Attachment Thumbnail */}
-              {fabricPreview && (
-                <div className="flex items-center space-x-3 bg-[#07080B] p-2 rounded-xl border border-[#1A1F2C] w-fit">
-                  <img src={fabricPreview} alt="Fabric texture reference" className="w-10 h-10 object-contain rounded-lg" />
-                  <span className="text-[10px] text-[#D4AF37]">Fabric Texture Attached</span>
-                  <button
-                    onClick={() => {
-                      setFabricFile(null);
-                      setFabricPreview(null);
-                    }}
-                    className="p-1 hover:text-red-400 text-[#8C94A6]"
-                  >
-                    <X className="w-3.5 h-3.5" />
-                  </button>
-                </div>
-              )}
-
-              <div className="flex items-center justify-between pt-3 border-t border-[#161922]">
-                <div className="flex items-center space-x-2 text-[#8C94A6]">
-                  <button
-                    onClick={handleVoiceInput}
-                    className={`p-2 hover:bg-[#161922] rounded-lg transition-colors ${
-                      isListening ? "text-[#D4AF37] animate-pulse" : "hover:text-[#F3F4F6]"
-                    }`}
-                    title="Voice Input Directive"
-                  >
-                    <Mic className="w-4 h-4" />
-                  </button>
-
-                  <button
-                    onClick={() => fileInputRef.current?.click()}
-                    className="p-2 hover:bg-[#161922] hover:text-[#F3F4F6] rounded-lg transition-colors"
-                    title="Upload Fabric Reference Image"
-                  >
-                    <ImageIcon className="w-4 h-4" />
-                  </button>
-                  <input
-                    type="file"
-                    ref={fileInputRef}
-                    onChange={handleFileChange}
-                    accept="image/*"
-                    className="hidden"
-                  />
-
-                  <button className="p-2 hover:bg-[#161922] hover:text-[#F3F4F6] rounded-lg transition-colors" title="Style Controls">
-                    <SlidersHorizontal className="w-4 h-4" />
-                  </button>
-                </div>
-
-                <button
-                  onClick={handleSynthesize}
-                  disabled={loading}
-                  className="flex items-center space-x-2 bg-[#F3F4F6] hover:bg-[#D4AF37] text-[#07080B] font-medium px-5 py-2.5 rounded-xl text-xs tracking-wider transition-all shadow-lg disabled:opacity-50"
-                >
-                  {loading ? (
-                    <>
-                      <span>Synthesizing</span>
-                      <Loader2 className="w-3.5 h-3.5 animate-spin" />
-                    </>
-                  ) : (
-                    <>
-                      <span>Generate Look</span>
-                      <Sparkles className="w-3.5 h-3.5" />
-                    </>
-                  )}
-                </button>
-              </div>
-            </div>
-
-            {/* Culture Tags */}
-            <div className="space-y-3">
-              <span className="text-[10px] uppercase tracking-[0.2em] text-[#8C94A6]">Selected Tones</span>
-              <div className="flex flex-wrap gap-2">
-                {["Lagos Streetwear", "Ottoman Luxe", "Sculptural Silhouettes", "Brushed Brass"].map((tag) => (
-                  <button
-                    key={tag}
-                    onClick={() => setPrompt((prev) => (prev ? `${prev}, ${tag}` : tag))}
-                    className="px-4 py-1.5 rounded-full text-[11px] bg-[#0E1017] border border-[#1A1F2C] text-[#8C94A6] hover:text-[#F3F4F6] transition-all"
-                  >
-                    {tag}
-                  </button>
-                ))}
-              </div>
-            </div>
+      <main className="relative z-10 flex-1 grid grid-cols-1 lg:grid-cols-12 gap-8 px-5 sm:px-8 pb-12 pt-2 max-w-[1500px] mx-auto w-full">
+        {/* Left: controls */}
+        <section className="lg:col-span-5 flex flex-col gap-6 min-w-0">
+          <div className="space-y-4">
+            <span className="ari-sticker inline-block px-3 py-1 rounded-full text-[11px] font-bold tracking-[0.14em] uppercase text-white" style={{ background: "var(--violet)" }}>
+              Global rhythm · African heartbeat
+            </span>
+            <h1 className="ari-display text-5xl sm:text-6xl font-extrabold leading-[0.98]">
+              Say it. <span className="ari-gradtext">See it.</span> Wear it.
+            </h1>
+            <p className="text-base text-[#4b4468] max-w-md leading-relaxed">
+              Type it, say it, or drop in a photo. ARI turns your idea into a real look: dresses, skirts, full outfits, gold, diamonds and sapphires.
+            </p>
           </div>
 
-          {/* ACIE Card */}
-          <div className="p-5 rounded-2xl bg-[#0E1017]/80 border border-[#1A1F2C] space-y-2">
-            <div className="flex items-center justify-between">
-              <div className="flex items-center space-x-2 text-[#D4AF37]">
-                <span className="w-1.5 h-1.5 rounded-full bg-[#D4AF37] animate-pulse" />
-                <span className="text-[10px] uppercase tracking-[0.2em] font-semibold">ACIE Knowledge Graph</span>
-              </div>
-              <span className="text-[10px] text-[#8C94A6]">FastAPI Live</span>
+          {/* What are you making */}
+          <div className="flex flex-wrap gap-2">
+            {(Object.keys(KINDS) as Kind[]).map((k) => (
+              <button key={k} type="button" className="ari-chip" data-on={kind === k} onClick={() => setKind(k)}>
+                {k === "jewelry" && <Gem className="w-3.5 h-3.5 inline -mt-0.5 mr-1" />}
+                {KINDS[k].label}
+              </button>
+            ))}
+          </div>
+
+          {/* Prompt card */}
+          <form onSubmit={handleSynthesize} className="ari-card p-5 space-y-4">
+            <div className="flex flex-wrap gap-2">
+              {KINDS[kind].starters.map((s) => (
+                <button key={s} type="button" className="ari-chip" onClick={() => setPrompt(s)}>{s}</button>
+              ))}
             </div>
-            <p className="text-xs text-[#8C94A6] font-light leading-relaxed">
-              <strong className="text-[#F3F4F6] font-normal">Textile Node:</strong>{" "}
-              {acieData ? acieData.textile_node : "Heavy Aso-Oke Weave paired with Silk Satin."} <br />
-              <strong className="text-[#F3F4F6] font-normal">Jewelry Match:</strong>{" "}
-              {acieData ? acieData.jewelry_pairing : "Layered Coral Brass Cuffs."}
-            </p>
+
+            <textarea
+              rows={4}
+              value={prompt}
+              onChange={(e) => setPrompt(e.target.value)}
+              placeholder="Describe it. Fabric, colour, cut, details, and where you want to see it."
+              className="w-full bg-transparent text-[17px] leading-relaxed focus:outline-none resize-none"
+              suppressHydrationWarning
+              spellCheck={false}
+            />
+
+            {kind === "jewelry" && (
+              <div className="flex flex-wrap gap-2">
+                {GEMS.map((g) => (
+                  <button key={g} type="button" className="ari-chip" onClick={() => addToPrompt(g.toLowerCase())}>{g}</button>
+                ))}
+              </div>
+            )}
+
+            <div className="flex flex-wrap items-center gap-2">
+              <span className="text-xs font-bold uppercase tracking-wider text-[#8a82a8] mr-1">Scene</span>
+              {SCENES.map((s) => (
+                <button key={s} type="button" className="ari-chip" onClick={() => addToPrompt(s)}>{s}</button>
+              ))}
+            </div>
+
+            {(fabricPreview || personPreview) && (
+              <div className="flex flex-wrap gap-3">
+                {fabricPreview && (
+                  <div className="flex items-center gap-2 p-2 pr-3 rounded-2xl border-2 border-[var(--line)]">
+                    <img src={fabricPreview} alt="Fabric reference" className="w-11 h-11 object-cover rounded-xl" />
+                    <span className="text-xs font-semibold">Fabric</span>
+                    <button type="button" aria-label="Remove fabric" onClick={() => { setFabricFile(null); setFabricPreview(null); }}><X className="w-4 h-4" /></button>
+                  </div>
+                )}
+                {personPreview && (
+                  <div className="flex items-center gap-2 p-2 pr-3 rounded-2xl border-2 border-[var(--line)]">
+                    <img src={personPreview} alt="Your photo" className="w-11 h-11 object-cover rounded-xl" />
+                    <span className="text-xs font-semibold">My photo</span>
+                    <button type="button" aria-label="Remove my photo" onClick={() => { setPersonFile(null); setPersonPreview(null); }}><X className="w-4 h-4" /></button>
+                  </div>
+                )}
+              </div>
+            )}
+
+            <div className="flex flex-wrap items-center justify-between gap-3 pt-3 border-t-2 border-[var(--line)]">
+              <div className="flex flex-wrap items-center gap-2">
+                <button type="button" onClick={handleVoiceInput} className="ari-icon-btn" style={isListening ? { borderColor: "var(--pink)", color: "var(--pink)" } : undefined}>
+                  <Mic className={`w-4 h-4 ${isListening ? "animate-pulse" : ""}`} /> Speak
+                </button>
+                <button type="button" onClick={() => fabricInputRef.current?.click()} className="ari-icon-btn">
+                  <ImageIcon className="w-4 h-4" /> Fabric
+                </button>
+                <button type="button" onClick={() => personInputRef.current?.click()} className="ari-icon-btn">
+                  <Camera className="w-4 h-4" /> My photo
+                </button>
+                <input type="file" ref={fabricInputRef} onChange={handleFabricChange} accept="image/*" className="hidden" />
+                <input type="file" ref={personInputRef} onChange={handlePersonChange} accept="image/*" className="hidden" />
+              </div>
+              <button type="submit" disabled={loading || !prompt.trim()} className="ari-go">
+                {loading ? (<><span>Creating</span><Loader2 className="w-4 h-4 animate-spin" /></>) : (<><span>Generate look</span><Sparkles className="w-4 h-4" /></>)}
+              </button>
+            </div>
+            {personPreview && (
+              <p className="text-xs text-[#6b6488]">Your photo is attached. Wearing the design on you is coming next, so today it is saved with the request only.</p>
+            )}
+          </form>
+
+          {/* Display mode */}
+          <div className="flex items-center gap-2 text-sm font-semibold">
+            <SlidersHorizontal className="w-4 h-4 text-[#8a82a8]" />
+            <button type="button" className="ari-chip" data-on={displayMode === "ghost_mannequin"} onClick={() => setDisplayMode("ghost_mannequin")}>
+              <Shirt className="w-3.5 h-3.5 inline -mt-0.5 mr-1" />Floating piece
+            </button>
+            <button type="button" className="ari-chip" data-on={displayMode === "human_model"} onClick={() => setDisplayMode("human_model")}>
+              <User className="w-3.5 h-3.5 inline -mt-0.5 mr-1" />On a model
+            </button>
           </div>
         </section>
 
-        {/* Studio Canvas Viewport */}
-        <section className="lg:col-span-7 bg-[#0E1017] border border-[#1A1F2C] rounded-3xl p-8 flex flex-col justify-between relative overflow-hidden min-h-[550px] shadow-2xl">
-          <div className="flex items-center justify-between z-10">
-            <span className="text-[10px] uppercase tracking-[0.25em] text-[#8C94A6]">Studio Viewport</span>
-            <div className="flex items-center space-x-2">
-              <div className="flex items-center space-x-1 bg-[#07080B] p-1 rounded-xl border border-[#161922]">
-                <button
-                  onClick={() => setViewMode("2d")}
-                  className={`px-3.5 py-1.5 rounded-lg text-[10px] uppercase tracking-wider transition-all ${
-                    viewMode === "2d" ? "bg-[#1A1F2C] text-[#F3F4F6] font-medium" : "text-[#8C94A6] hover:text-[#F3F4F6]"
-                  }`}
-                >
-                  Visual Mode
-                </button>
-                <button
-                  onClick={() => setViewMode("3d")}
-                  className={`px-3.5 py-1.5 rounded-lg text-[10px] uppercase tracking-wider transition-all ${
-                    viewMode === "3d" ? "bg-[#1A1F2C] text-[#D4AF37] font-medium" : "text-[#8C94A6] hover:text-[#F3F4F6]"
-                  }`}
-                >
-                  3D Render Mode
-                </button>
-              </div>
-            </div>
-          </div>
-
-          {/* Viewport Render Display */}
-          <div className="my-auto flex flex-col items-center justify-center text-center p-6 z-10 space-y-4 w-full">
-            {viewMode === "3d" ? (
-              <div className="w-full max-w-md h-80 rounded-2xl overflow-hidden border border-[#1A1F2C] bg-[#07080B] relative shadow-2xl flex flex-col items-center justify-center">
-                {acieData?.glb_model_url ? (
-                  <iframe
-                    src={acieData.glb_model_url}
-                    className="w-full h-full border-0"
-                    title="Tripo3D Garment Mesh"
-                  />
-                ) : (
-                  <div className="relative flex items-center justify-center w-48 h-56">
-                    <div className="absolute inset-0 flex items-center justify-center animate-[spin_12s_linear_infinite]">
-                      <div className="w-40 h-40 rounded-full border border-[#D4AF37]/30 border-dashed" />
-                    </div>
-                    <svg className="w-32 h-48 drop-shadow-[0_10px_20px_rgba(212,175,55,0.15)]" viewBox="0 0 100 150" fill="none">
-                      <rect x="30" y="20" width="40" height="10" rx="3" fill="#1A1714" stroke="#D4AF37" strokeWidth="1.5" />
-                      <path d="M32 30 L22 120 L44 120 L48 30 Z" fill="#0E1017" stroke="#1A1F2C" strokeWidth="1.5" />
-                      <path d="M52 30 L56 120 L78 120 L68 30 Z" fill="#0E1017" stroke="#1A1F2C" strokeWidth="1.5" />
-                      <rect x="23" y="100" width="20" height="16" rx="2" fill="#4A4E69" stroke="#D4AF37" strokeWidth="1" />
-                      <rect x="57" y="100" width="20" height="16" rx="2" fill="#4A4E69" stroke="#D4AF37" strokeWidth="1" />
-                    </svg>
-                  </div>
-                )}
-                <div className="absolute bottom-3 left-3 text-[9px] uppercase tracking-widest text-[#D4AF37] bg-[#0E1017]/90 px-3 py-1 rounded-full border border-[#D4AF37]/30 backdrop-blur-md">
-                  Parametric Garment 3D Viewport
-                </div>
-              </div>
-            ) : acieData?.image_url ? (
-              <div className="w-full max-w-md h-80 rounded-2xl overflow-hidden border border-[#1A1F2C] relative group shadow-2xl">
-                <img
-                  src={acieData.image_url}
-                  alt={acieData.concept_title}
-                  className="w-full h-full object-cover transition-transform duration-700 group-hover:scale-105"
-                />
-              </div>
-            ) : (
-              <div className="w-16 h-16 rounded-2xl bg-[#07080B] border border-[#1A1F2C] flex items-center justify-center text-[#D4AF37]">
-                <Layers className="w-7 h-7 stroke-[1.25]" />
-              </div>
-            )}
-
-            {loading && (
-              <p className="text-xs text-[#D4AF37] font-light max-w-lg">
-                Synthesizing your concept. The first request can take up to a minute while the engine wakes up.
-              </p>
-            )}
-            {error && <p className="text-xs text-red-400 max-w-lg">{error}</p>}
-
-            <div className="space-y-2 max-w-lg">
-              <p className="font-serif text-2xl text-[#F3F4F6] font-normal">
-                {acieData ? acieData.concept_title : "Awaiting Render Directive"}
-              </p>
-              <p className="text-xs text-[#8C94A6] font-light leading-relaxed mx-auto">
-                {acieData
-                  ? acieData.ai_reasoning
-                  : "Multi-angle high resolution views, material textures, and color swatch cards will render here."}
-              </p>
-              {acieData && (
-                <div className="pt-2">
-                  <span className="text-[10px] uppercase tracking-[0.2em] px-3.5 py-1.5 rounded-full bg-[#1A1F2C] text-[#D4AF37] border border-[#D4AF37]/30">
-                    {acieData.matched_vector_asset}
-                  </span>
-                  {acieData.degraded && (
-                    <p className="mt-2 text-[10px] text-[#8C94A6]">
-                      Fallback image engine used. Press Generate Look again for the primary engine.
-                    </p>
-                  )}
-                </div>
-              )}
-            </div>
-          </div>
-
-          {/* Footer Swatches */}
-          <div className="flex items-center justify-between pt-6 border-t border-[#161922] z-10">
-            <div className="flex items-center space-x-4">
-              <span className="text-[10px] uppercase tracking-[0.2em] text-[#8C94A6]">Palette</span>
-              <div className="flex space-x-2">
-                {(acieData?.color_palette || ["#0D1626", "#D4AF37", "#7A2E22", "#E2D1B8"]).map((color, index) => (
-                  <div
-                    key={index}
-                    className="w-5 h-5 rounded-full border border-[#1A1F2C]"
-                    style={{ backgroundColor: color }}
-                    title={color}
-                  />
+        {/* Right: viewport */}
+        <section className="lg:col-span-7 min-w-0">
+          <div className="ari-card p-5 sm:p-6 flex flex-col gap-5">
+            <div className="flex items-center justify-between">
+              <span className="text-xs font-bold uppercase tracking-[0.16em] text-[#8a82a8]">Studio viewport</span>
+              <div className="flex gap-1 p-1 rounded-full bg-[var(--mist)]">
+                {(["2d", "3d"] as const).map((m) => (
+                  <button key={m} type="button" onClick={() => setViewMode(m)}
+                    className={`px-4 py-1.5 rounded-full text-xs font-bold ${viewMode === m ? "bg-[var(--ink)] text-white" : ""}`}>
+                    {m === "2d" ? "Picture" : "3D (soon)"}
+                  </button>
                 ))}
               </div>
             </div>
-            <button className="flex items-center space-x-2 text-xs text-[#F3F4F6] hover:text-[#D4AF37] transition-colors">
-              <span className="uppercase tracking-widest text-[11px]">Export Lookbook</span>
-              <ChevronRight className="w-4 h-4" />
-            </button>
+
+            <div className="ari-grid-paper rounded-[20px] border-2 border-[var(--ink)] relative overflow-hidden flex items-center justify-center aspect-square w-full max-h-[70vh] mx-auto">
+              {loading && (
+                <div className="absolute inset-0 z-10 flex flex-col items-center justify-center gap-4 bg-white/80 backdrop-blur-sm text-center px-6">
+                  <div className="ari-psy w-16 h-16 rounded-full" />
+                  <p className="ari-display text-xl font-bold">Cooking your look</p>
+                  <p className="text-xs text-[#6b6488] max-w-xs">The first request can take up to a minute while the engine wakes up.</p>
+                </div>
+              )}
+              {viewMode === "3d" ? (
+                <div className="text-center px-6">
+                  <Sparkles className="w-10 h-10 mx-auto mb-3" />
+                  <p className="ari-display text-2xl font-bold">3D is on the way</p>
+                  <p className="text-sm text-[#6b6488]">Spin your design in 3D. Not ready yet.</p>
+                </div>
+              ) : acieData?.image_url ? (
+                <img src={acieData.image_url} alt={acieData.concept_title} className="w-full h-full object-contain" />
+              ) : (
+                <div className="text-center px-6 space-y-3">
+                  <div className="ari-psy w-20 h-20 rounded-full mx-auto opacity-90" />
+                  <p className="ari-display text-2xl font-bold">Your look appears here</p>
+                  <p className="text-sm text-[#6b6488]">Pick what you are making, describe it, press Generate.</p>
+                </div>
+              )}
+            </div>
+
+            {error && (
+              <p className="text-sm font-semibold rounded-xl px-4 py-3 border-2" style={{ borderColor: "var(--pink)", color: "#b3124f", background: "#fff0f6" }}>{error}</p>
+            )}
+
+            {acieData && (
+              <div className="space-y-3">
+                <h2 className="ari-display text-2xl sm:text-3xl font-extrabold leading-tight">{acieData.concept_title}</h2>
+                <p className="text-sm text-[#4b4468] leading-relaxed">{acieData.ai_reasoning}</p>
+                {acieData.degraded && (
+                  <p className="text-xs text-[#6b6488]">Backup image engine used this time. Press Generate again for the main one.</p>
+                )}
+              </div>
+            )}
+
+            <div className="flex flex-wrap items-center justify-between gap-3 pt-4 border-t-2 border-[var(--line)]">
+              <div className="flex items-center gap-3">
+                <span className="text-xs font-bold uppercase tracking-wider text-[#8a82a8]">Palette</span>
+                <div className="flex gap-2">
+                  {(acieData?.color_palette?.length ? acieData.color_palette : ["#ff3d8b", "#ffb400", "#12d6a8", "#2db7ff", "#7b3ff2"]).map((c, i) => (
+                    <span key={i} title={c} className="w-6 h-6 rounded-full border-2 border-[var(--ink)]" style={{ background: c }} />
+                  ))}
+                </div>
+              </div>
+              {acieData?.image_url && (
+                <a href={acieData.image_url} download="ari-look.jpg" className="ari-icon-btn">
+                  <Download className="w-4 h-4" /> Save picture
+                </a>
+              )}
+            </div>
           </div>
         </section>
       </main>
