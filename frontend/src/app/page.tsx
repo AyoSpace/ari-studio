@@ -186,7 +186,7 @@ export default function ARIStudio() {
               {/* Fabric Attachment Thumbnail */}
               {fabricPreview && (
                 <div className="flex items-center space-x-3 bg-[#07080B] p-2 rounded-xl border border-[#1A1F2C] w-fit">
-                  <img src={fabricPreview} alt="Fabric texture reference" className="w-10 h-10 object-cover rounded-lg" />
+                  <img src={fabricPreview} alt="Fabric texture reference" className="w-10 h-10 object-contain rounded-lg" />
                   <span className="text-[10px] text-[#D4AF37]">Fabric Texture Attached</span>
                   <button
                     onClick={() => {
