@@ -2,10 +2,7 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
 
 import React, { useState, useRef } from "react";
-import {
-  Sparkles, Mic, Image as ImageIcon, SlidersHorizontal, Loader2, User, Shirt,
-  X, Gem, Camera, Download, 
-} from "lucide-react";
+import { Mic, Image as ImageIcon, Camera, Loader2, Download, X } from "lucide-react";
 
 interface AcieData {
   concept_title: string;
@@ -43,7 +40,7 @@ const KINDS: Record<Kind, { label: string; starters: string[] }> = {
   },
 };
 
-const GEMS = ["Gold", "Silver", "Rose gold", "Diamond", "Pink diamond", "Yellow diamond", "Black diamond", "Sapphire"];
+const GEMS = ["gold", "silver", "rose gold", "diamond", "pink diamond", "yellow diamond", "black diamond", "sapphire"];
 const SCENES = [
   "on a sunlit Lagos street",
   "on a white studio background",
@@ -51,6 +48,7 @@ const SCENES = [
   "garden party",
   "neon night club",
 ];
+const SLOTS = 6;
 
 export default function ARIStudio() {
   const [prompt, setPrompt] = useState("");
@@ -64,11 +62,14 @@ export default function ARIStudio() {
   const [personFile, setPersonFile] = useState<File | null>(null);
   const [personPreview, setPersonPreview] = useState<string | null>(null);
   const [acieData, setAcieData] = useState<AcieData | null>(null);
+  const [wardrobe, setWardrobe] = useState<AcieData[]>([]);
+  const [looks, setLooks] = useState(0);
   const [error, setError] = useState<string | null>(null);
 
   const fabricInputRef = useRef<HTMLInputElement>(null);
   const personInputRef = useRef<HTMLInputElement>(null);
 
+  const level = Math.min(5, Math.ceil(looks / 3));
   const addToPrompt = (text: string) => setPrompt((prev) => (prev.trim() ? `${prev.trim()}, ${text}` : text));
 
   const handleVoiceInput = () => {
@@ -107,7 +108,7 @@ export default function ARIStudio() {
 
   const handleSynthesize = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!prompt.trim()) return;
+    if (!prompt.trim() || loading) return;
 
     setLoading(true);
     setError(null);
@@ -128,7 +129,11 @@ export default function ARIStudio() {
         signal: controller.signal,
       });
       if (!res.ok) throw new Error(`Server returned status ${res.status}`);
-      setAcieData(await res.json());
+      const data: AcieData = await res.json();
+      setAcieData(data);
+      setViewMode("2d");
+      setLooks((n) => n + 1);
+      if (data.image_url) setWardrobe((prev) => [data, ...prev].slice(0, SLOTS));
     } catch (err) {
       console.error("Failed to fetch:", err);
       setError(
@@ -145,247 +150,286 @@ export default function ARIStudio() {
   return (
     <div className="ari-root min-h-screen flex flex-col antialiased">
       <style>{`
-        @import url('https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,600;12..96,800&family=DM+Sans:wght@400;500;600&display=swap');
-        .ari-root {
-          --ink: #16102e; --paper: #ffffff; --mist: #f6f3ff; --line: #e7e1fa;
-          --pink: #ff3d8b; --sun: #ffb400; --violet: #7b3ff2; --mint: #12d6a8; --sky: #2db7ff;
-          --grad: linear-gradient(120deg, var(--pink), var(--sun));
-          --grad-wild: linear-gradient(120deg, var(--violet), var(--pink) 45%, var(--sun));
-          background: var(--paper); color: var(--ink);
-          font-family: 'DM Sans', system-ui, sans-serif; position: relative; overflow-x: hidden;
+        @import url('https://fonts.googleapis.com/css2?family=Bodoni+Moda:ital,opsz,wght@0,6..96,500;0,6..96,700;1,6..96,500&family=Inter:wght@400;500;600;700;800&display=swap');
+        .ari-root{
+          --ink:#111111; --paper:#ffffff; --muted:#6b6b6b; --faint:#9a9a9a; --rule:#e4e4e4;
+          --serif:'Bodoni Moda','Didot','Times New Roman',serif;
+          --sans:'Inter',system-ui,-apple-system,'Segoe UI',sans-serif;
+          background:var(--paper); color:var(--ink); font-family:var(--sans); position:relative; overflow-x:hidden;
         }
-        .ari-display { font-family: 'Bricolage Grotesque', 'DM Sans', system-ui, sans-serif; letter-spacing: -0.03em; }
-        .ari-blob { position: absolute; border-radius: 9999px; filter: blur(70px); opacity: .45; pointer-events: none; z-index: 0;
-          animation: ari-drift 18s ease-in-out infinite alternate; }
-        @keyframes ari-drift { to { transform: translate(40px, -30px) scale(1.12); } }
-        .ari-gradtext { background: var(--grad-wild); -webkit-background-clip: text; background-clip: text; color: transparent; }
-        .ari-card { background: var(--paper); border: 2px solid var(--ink); border-radius: 24px; box-shadow: 6px 6px 0 var(--ink); }
-        .ari-chip { border: 2px solid var(--ink); border-radius: 9999px; background: var(--paper); font-weight: 600; font-size: 13px;
-          padding: 7px 14px; transition: transform .15s, background .15s, box-shadow .15s; box-shadow: 2px 2px 0 var(--ink); }
-        .ari-chip:hover { transform: translate(-1px,-1px) rotate(-1.5deg); box-shadow: 3px 3px 0 var(--ink); background: var(--mist); }
-        .ari-chip[data-on="true"] { background: var(--ink); color: var(--paper); }
-        .ari-icon-btn { display:inline-flex; align-items:center; gap:6px; padding: 9px 12px; border-radius: 14px; border: 2px solid var(--line);
-          font-size: 13px; font-weight: 600; transition: all .15s; background: var(--paper); }
-        .ari-icon-btn:hover { border-color: var(--ink); background: var(--mist); }
-        .ari-go { background: var(--grad); border: 2px solid var(--ink); border-radius: 16px; box-shadow: 4px 4px 0 var(--ink);
-          font-weight: 700; padding: 13px 22px; display:inline-flex; align-items:center; gap:8px; transition: transform .15s, box-shadow .15s; }
-        .ari-go:hover:not(:disabled) { transform: translate(-2px,-2px); box-shadow: 6px 6px 0 var(--ink); }
-        .ari-go:active:not(:disabled) { transform: translate(2px,2px); box-shadow: 1px 1px 0 var(--ink); }
-        .ari-go:disabled { opacity: .6; cursor: wait; }
-        .ari-grid-paper { background-color: var(--mist);
-          background-image: radial-gradient(var(--line) 1.5px, transparent 1.5px); background-size: 22px 22px; }
-        .ari-psy { background: conic-gradient(from 0deg, var(--pink), var(--sun), var(--mint), var(--sky), var(--violet), var(--pink));
-          animation: ari-spin 3s linear infinite; }
-        @keyframes ari-spin { to { transform: rotate(360deg); } }
-        .ari-sticker { transform: rotate(-2deg); }
-        .ari-card textarea::placeholder { color: #8a82a8; }
-        .ari-root :focus-visible { outline: 3px solid var(--violet); outline-offset: 2px; }
-        @media (prefers-reduced-motion: reduce) { .ari-blob, .ari-psy { animation: none; } .ari-chip:hover { transform: none; } }
+        /* soft brick wall that fades out downwards */
+        .ari-wall{ position:absolute; inset:0; z-index:0; pointer-events:none; opacity:.9;
+          background-image:url("data:image/svg+xml;utf8,%3Csvg xmlns='http://www.w3.org/2000/svg' width='96' height='64'%3E%3Crect width='96' height='2' fill='%23ececec'/%3E%3Crect y='32' width='96' height='2' fill='%23ececec'/%3E%3Crect width='2' height='32' fill='%23ececec'/%3E%3Crect x='48' y='32' width='2' height='32' fill='%23ececec'/%3E%3C/svg%3E");
+          background-size:96px 64px;
+          -webkit-mask-image:linear-gradient(to bottom,#000 0,rgba(0,0,0,.55) 35%,transparent 75%);
+                  mask-image:linear-gradient(to bottom,#000 0,rgba(0,0,0,.55) 35%,transparent 75%); }
+        .ari-serif{ font-family:var(--serif); }
+        .ari-lab{ font-size:11px; font-weight:600; letter-spacing:.2em; text-transform:uppercase; }
+        .ari-hdr{ background:rgba(255,255,255,.92); backdrop-filter:blur(8px); border-bottom:2px solid var(--ink); position:relative; z-index:5; }
+        .ari-navlink{ padding:6px 0; color:var(--muted); border-bottom:2px solid transparent; transition:color .15s,border-color .15s; }
+        .ari-navlink:hover{ color:var(--ink); }
+        .ari-navlink[aria-current="page"]{ color:var(--ink); border-color:var(--ink); }
+        .ari-btn-line{ border:2px solid var(--ink); background:var(--paper); padding:9px 16px; transition:background .15s,color .15s; }
+        .ari-btn-line:hover{ background:var(--ink); color:var(--paper); }
+        .ari-bar{ display:flex; gap:3px; }
+        .ari-bar i{ width:10px; height:10px; border:2px solid var(--ink); background:var(--paper); display:block; }
+        .ari-bar i.on{ background:var(--ink); }
+        .ari-h1{ font-family:var(--serif); font-weight:700; letter-spacing:-.035em; line-height:.95; font-size:clamp(46px,6.2vw,80px); }
+        .ari-h1 em{ font-weight:500; font-style:italic; }
+        .ari-pick button{ font-size:11px; font-weight:600; letter-spacing:.18em; text-transform:uppercase; color:var(--faint); padding:6px 0; transition:color .15s; display:inline-flex; align-items:center; gap:8px; }
+        .ari-pick button:hover{ color:var(--ink); }
+        .ari-pick button[aria-pressed="true"]{ color:var(--ink); }
+        .ari-pick button[aria-pressed="true"]::before{ content:""; border-left:8px solid var(--ink); border-top:5px solid transparent; border-bottom:5px solid transparent; }
+        .ari-card{ background:var(--paper); border:3px solid var(--ink); box-shadow:7px 7px 0 var(--ink); }
+        .ari-link{ font-size:13px; font-weight:500; color:#333; border-bottom:1.5px dotted #777; padding-bottom:1px; transition:color .15s,border-color .15s; text-align:left; }
+        .ari-link:hover{ color:var(--ink); border-bottom-style:solid; border-color:var(--ink); }
+        .ari-ta{ font-family:var(--serif); font-style:italic; font-size:21px; line-height:1.4; width:100%; resize:none; background:transparent; }
+        .ari-ta:focus{ outline:none; }
+        .ari-ta::placeholder{ color:#a8a8a8; }
+        .ari-tool{ display:inline-flex; align-items:center; gap:7px; font-size:11px; font-weight:600; letter-spacing:.16em; text-transform:uppercase; color:#333; padding:8px 0; transition:color .15s; }
+        .ari-tool:hover{ color:var(--faint); }
+        .ari-go{ display:inline-flex; align-items:center; gap:12px; background:var(--ink); color:#fff; padding:6px 20px 6px 6px; box-shadow:4px 4px 0 #bdbdbd; transition:transform .15s,box-shadow .15s; }
+        .ari-go:hover:not(:disabled){ transform:translate(-1px,-1px); box-shadow:6px 6px 0 #bdbdbd; }
+        .ari-go:active:not(:disabled){ transform:translate(3px,3px); box-shadow:1px 1px 0 #bdbdbd; }
+        .ari-go:disabled{ opacity:.45; cursor:not-allowed; }
+        .ari-q{ width:42px; height:42px; background:#fff; color:var(--ink); display:grid; place-items:center; font-weight:900; font-size:26px;
+          border:3px solid var(--ink); box-shadow:inset -4px -4px 0 #d8d8d8, inset 3px 3px 0 #fff; outline:2px solid #fff; }
+        .ari-view{ border:1.5px solid var(--ink); background:#fff; position:relative; overflow:hidden; display:flex; align-items:center; justify-content:center; aspect-ratio:1/1; max-height:62vh; width:100%; margin:0 auto; }
+        .ari-slot{ width:46px; height:46px; border:2px dashed #b5b5b5; background:#fff; overflow:hidden; padding:0; transition:border-color .15s; }
+        .ari-slot[data-filled="true"]{ border:2px solid var(--ink); cursor:pointer; }
+        .ari-slot[data-filled="true"]:hover{ transform:translateY(-2px); }
+        .ari-slot[aria-current="true"]{ box-shadow:0 0 0 2px #fff, 0 0 0 4px var(--ink); }
+        .ari-slot img{ width:100%; height:100%; object-fit:cover; object-position:50% 55%; display:block; }
+        .ari-floor{ height:28px; border-top:4px solid var(--ink); position:relative; z-index:2;
+          background-image:url("data:image/svg+xml;utf8,%3Csvg xmlns='http://www.w3.org/2000/svg' width='96' height='64'%3E%3Crect width='96' height='2' fill='%23111'/%3E%3Crect y='32' width='96' height='2' fill='%23111'/%3E%3Crect width='2' height='32' fill='%23111'/%3E%3Crect x='48' y='32' width='2' height='32' fill='%23111'/%3E%3C/svg%3E");
+          background-size:96px 64px; background-color:#fff; }
+        .ari-spin{ width:44px; height:44px; border:4px solid var(--ink); border-right-color:transparent; border-radius:50%; animation:ari-rot .8s linear infinite; }
+        @keyframes ari-rot{ to{ transform:rotate(360deg); } }
+        .ari-blink{ animation:ari-bl 1.1s steps(2,start) infinite; }
+        @keyframes ari-bl{ to{ visibility:hidden; } }
+        .ari-root :focus-visible{ outline:3px solid var(--ink); outline-offset:3px; }
+        @media (prefers-reduced-motion:reduce){ .ari-spin,.ari-blink{ animation:none; } .ari-go,.ari-slot{ transition:none; } }
       `}</style>
 
-      <div className="ari-blob" style={{ width: 460, height: 460, top: -140, right: -120, background: "var(--pink)" }} />
-      <div className="ari-blob" style={{ width: 420, height: 420, bottom: -160, left: -140, background: "var(--sky)", animationDelay: "-6s" }} />
-      <div className="ari-blob" style={{ width: 300, height: 300, top: "40%", left: "38%", background: "var(--sun)", opacity: 0.28, animationDelay: "-11s" }} />
+      <div className="ari-wall" aria-hidden="true" />
 
       {/* Header */}
-      <header className="relative z-10 px-5 sm:px-8 h-20 flex items-center justify-between">
-        <div className="flex items-center gap-3">
-          <span className="ari-display text-3xl font-extrabold">ARI</span>
-          <span className="ari-display text-3xl font-extrabold ari-gradtext">Studio</span>
+      <header className="ari-hdr h-[68px] px-5 sm:px-11 flex items-center justify-between">
+        <div className="flex items-baseline gap-3">
+          <span className="ari-serif text-[32px] font-bold tracking-[-0.02em] leading-none">ARI</span>
+          <span className="ari-lab hidden sm:inline text-[10px]">Studio · Atelier</span>
         </div>
-        <nav className="hidden md:flex items-center gap-2 text-sm font-semibold">
-          {["Studio", "Collections", "Archive"].map((n, i) => (
-            <a key={n} href="#" className={`px-4 py-2 rounded-full ${i === 0 ? "bg-[var(--ink)] text-white" : "hover:bg-[var(--mist)]"}`}>{n}</a>
-          ))}
+        <nav className="hidden md:flex items-center gap-9 ari-lab" aria-label="Main">
+          <a href="#" className="ari-navlink" aria-current="page">Studio</a>
+          <a href="#" className="ari-navlink">Collections</a>
+          <a href="#" className="ari-navlink">Lookbook</a>
         </nav>
-        <button className="ari-chip">Workspace</button>
+        <div className="flex items-center gap-4 sm:gap-5">
+          <span className="ari-lab hidden sm:inline">Looks {String(looks).padStart(3, "0")}</span>
+          <div className="ari-bar hidden sm:flex" role="img" aria-label={`Style level ${level} of 5`}>
+            {[1, 2, 3, 4, 5].map((n) => (<i key={n} className={n <= level ? "on" : ""} />))}
+          </div>
+          <button type="button" className="ari-btn-line ari-lab">Workspace</button>
+        </div>
       </header>
 
-      <main className="relative z-10 flex-1 grid grid-cols-1 lg:grid-cols-12 gap-8 px-5 sm:px-8 pb-12 pt-2 max-w-[1500px] mx-auto w-full">
-        {/* Left: controls */}
+      <main className="relative z-10 flex-1 grid grid-cols-1 lg:grid-cols-12 gap-10 lg:gap-11 px-5 sm:px-11 pt-8 sm:pt-10 pb-14 max-w-[1500px] mx-auto w-full">
+        {/* Left column */}
         <section className="lg:col-span-5 flex flex-col gap-6 min-w-0">
-          <div className="space-y-4">
-            <span className="ari-sticker inline-block px-3 py-1 rounded-full text-[11px] font-bold tracking-[0.14em] uppercase text-white" style={{ background: "var(--violet)" }}>
-              Global rhythm · African heartbeat
-            </span>
-            <h1 className="ari-display text-5xl sm:text-6xl font-extrabold leading-[0.98]">
-              Say it. <span className="ari-gradtext">See it.</span> Wear it.
-            </h1>
-            <p className="text-base text-[#4b4468] max-w-md leading-relaxed">
-              Type it, say it, or drop in a photo. ARI turns your idea into a real look: dresses, skirts, full outfits, gold, diamonds and sapphires.
-            </p>
-          </div>
+          <h1 className="ari-h1">
+            Say it.<br />
+            <em>See it.</em> Wear it.
+          </h1>
+          <p className="text-[15px] leading-[1.65] text-[#3a3a3a] max-w-[440px]">
+            Type it, say it, or drop in a photo. ARI turns your idea into a real look: dresses, skirts, full outfits, gold, diamonds and sapphires.
+          </p>
 
-          {/* What are you making */}
-          <div className="flex flex-wrap gap-2">
+          <div className="ari-pick flex flex-wrap gap-x-7 gap-y-1" role="group" aria-label="What are you making">
             {(Object.keys(KINDS) as Kind[]).map((k) => (
-              <button key={k} type="button" className="ari-chip" data-on={kind === k} onClick={() => setKind(k)}>
-                {k === "jewelry" && <Gem className="w-3.5 h-3.5 inline -mt-0.5 mr-1" />}
-                {KINDS[k].label}
-              </button>
+              <button key={k} type="button" aria-pressed={kind === k} onClick={() => setKind(k)}>{KINDS[k].label}</button>
             ))}
           </div>
 
-          {/* Prompt card */}
-          <form onSubmit={handleSynthesize} className="ari-card p-5 space-y-4">
-            <div className="flex flex-wrap gap-2">
+          <form onSubmit={handleSynthesize} className="ari-card p-5 sm:p-6 flex flex-col gap-4">
+            <div className="flex flex-wrap gap-x-5 gap-y-2">
               {KINDS[kind].starters.map((s) => (
-                <button key={s} type="button" className="ari-chip" onClick={() => setPrompt(s)}>{s}</button>
+                <button key={s} type="button" className="ari-link" onClick={() => setPrompt(s)}>{s}</button>
               ))}
             </div>
 
+            <label htmlFor="ari-prompt" className="sr-only">Describe your design</label>
             <textarea
-              rows={4}
+              id="ari-prompt"
+              rows={3}
               value={prompt}
               onChange={(e) => setPrompt(e.target.value)}
               placeholder="Describe it. Fabric, colour, cut, details, and where you want to see it."
-              className="w-full bg-transparent text-[17px] leading-relaxed focus:outline-none resize-none"
+              className="ari-ta"
               suppressHydrationWarning
               spellCheck={false}
             />
 
             {kind === "jewelry" && (
-              <div className="flex flex-wrap gap-2">
+              <div className="flex flex-wrap gap-x-5 gap-y-2">
                 {GEMS.map((g) => (
-                  <button key={g} type="button" className="ari-chip" onClick={() => addToPrompt(g.toLowerCase())}>{g}</button>
+                  <button key={g} type="button" className="ari-link" onClick={() => addToPrompt(g)}>{g}</button>
                 ))}
               </div>
             )}
 
-            <div className="flex flex-wrap items-center gap-2">
-              <span className="text-xs font-bold uppercase tracking-wider text-[#8a82a8] mr-1">Scene</span>
+            <div className="flex flex-wrap gap-x-5 gap-y-2">
               {SCENES.map((s) => (
-                <button key={s} type="button" className="ari-chip" onClick={() => addToPrompt(s)}>{s}</button>
+                <button key={s} type="button" className="ari-link" onClick={() => addToPrompt(s)}>{s}</button>
               ))}
             </div>
 
             {(fabricPreview || personPreview) && (
               <div className="flex flex-wrap gap-3">
                 {fabricPreview && (
-                  <div className="flex items-center gap-2 p-2 pr-3 rounded-2xl border-2 border-[var(--line)]">
-                    <img src={fabricPreview} alt="Fabric reference" className="w-11 h-11 object-cover rounded-xl" />
-                    <span className="text-xs font-semibold">Fabric</span>
-                    <button type="button" aria-label="Remove fabric" onClick={() => { setFabricFile(null); setFabricPreview(null); }}><X className="w-4 h-4" /></button>
+                  <div className="flex items-center gap-2 border-[1.5px] border-[var(--ink)] p-1.5 pr-2.5">
+                    <img src={fabricPreview} alt="Fabric reference" className="w-10 h-10 object-cover" />
+                    <span className="ari-lab text-[10px]">Fabric</span>
+                    <button type="button" aria-label="Remove fabric" onClick={() => { setFabricFile(null); setFabricPreview(null); }}><X className="w-3.5 h-3.5" /></button>
                   </div>
                 )}
                 {personPreview && (
-                  <div className="flex items-center gap-2 p-2 pr-3 rounded-2xl border-2 border-[var(--line)]">
-                    <img src={personPreview} alt="Your photo" className="w-11 h-11 object-cover rounded-xl" />
-                    <span className="text-xs font-semibold">My photo</span>
-                    <button type="button" aria-label="Remove my photo" onClick={() => { setPersonFile(null); setPersonPreview(null); }}><X className="w-4 h-4" /></button>
+                  <div className="flex items-center gap-2 border-[1.5px] border-[var(--ink)] p-1.5 pr-2.5">
+                    <img src={personPreview} alt="Your photo" className="w-10 h-10 object-cover" />
+                    <span className="ari-lab text-[10px]">My photo</span>
+                    <button type="button" aria-label="Remove my photo" onClick={() => { setPersonFile(null); setPersonPreview(null); }}><X className="w-3.5 h-3.5" /></button>
                   </div>
                 )}
               </div>
             )}
 
-            <div className="flex flex-wrap items-center justify-between gap-3 pt-3 border-t-2 border-[var(--line)]">
-              <div className="flex flex-wrap items-center gap-2">
-                <button type="button" onClick={handleVoiceInput} className="ari-icon-btn" style={isListening ? { borderColor: "var(--pink)", color: "var(--pink)" } : undefined}>
-                  <Mic className={`w-4 h-4 ${isListening ? "animate-pulse" : ""}`} /> Speak
+            <div className="flex flex-wrap items-center justify-between gap-4 pt-4 border-t-[1.5px] border-[var(--ink)]">
+              <div className="flex flex-wrap items-center gap-x-5">
+                <button type="button" onClick={handleVoiceInput} className="ari-tool">
+                  <Mic className={`w-3.5 h-3.5 ${isListening ? "ari-blink" : ""}`} /> {isListening ? "Listening" : "Speak"}
                 </button>
-                <button type="button" onClick={() => fabricInputRef.current?.click()} className="ari-icon-btn">
-                  <ImageIcon className="w-4 h-4" /> Fabric
+                <button type="button" onClick={() => fabricInputRef.current?.click()} className="ari-tool">
+                  <ImageIcon className="w-3.5 h-3.5" /> Fabric
                 </button>
-                <button type="button" onClick={() => personInputRef.current?.click()} className="ari-icon-btn">
-                  <Camera className="w-4 h-4" /> My photo
+                <button type="button" onClick={() => personInputRef.current?.click()} className="ari-tool">
+                  <Camera className="w-3.5 h-3.5" /> My photo
                 </button>
                 <input type="file" ref={fabricInputRef} onChange={handleFabricChange} accept="image/*" className="hidden" />
                 <input type="file" ref={personInputRef} onChange={handlePersonChange} accept="image/*" className="hidden" />
               </div>
               <button type="submit" disabled={loading || !prompt.trim()} className="ari-go">
-                {loading ? (<><span>Creating</span><Loader2 className="w-4 h-4 animate-spin" /></>) : (<><span>Generate look</span><Sparkles className="w-4 h-4" /></>)}
+                <span className="ari-q">{loading ? <Loader2 className="w-5 h-5 animate-spin" /> : "?"}</span>
+                <span className="ari-lab text-[11px] tracking-[0.16em]">{loading ? "Creating" : "Generate look"}</span>
               </button>
             </div>
             {personPreview && (
-              <p className="text-xs text-[#6b6488]">Your photo is attached. Wearing the design on you is coming next, so today it is saved with the request only.</p>
+              <p className="text-xs text-[var(--muted)]">Your photo is attached. Wearing the design on you is coming next, so for now it is only saved with the request.</p>
             )}
           </form>
 
-          {/* Display mode */}
-          <div className="flex items-center gap-2 text-sm font-semibold">
-            <SlidersHorizontal className="w-4 h-4 text-[#8a82a8]" />
-            <button type="button" className="ari-chip" data-on={displayMode === "ghost_mannequin"} onClick={() => setDisplayMode("ghost_mannequin")}>
-              <Shirt className="w-3.5 h-3.5 inline -mt-0.5 mr-1" />Floating piece
-            </button>
-            <button type="button" className="ari-chip" data-on={displayMode === "human_model"} onClick={() => setDisplayMode("human_model")}>
-              <User className="w-3.5 h-3.5 inline -mt-0.5 mr-1" />On a model
-            </button>
+          <div className="ari-pick flex flex-wrap items-center gap-x-7 gap-y-1" role="group" aria-label="How to show it">
+            <span className="ari-lab text-[10px] text-[var(--faint)]">Show it</span>
+            <button type="button" aria-pressed={displayMode === "ghost_mannequin"} onClick={() => setDisplayMode("ghost_mannequin")}>Floating piece</button>
+            <button type="button" aria-pressed={displayMode === "human_model"} onClick={() => setDisplayMode("human_model")}>On a model</button>
           </div>
         </section>
 
-        {/* Right: viewport */}
+        {/* Right column: runway */}
         <section className="lg:col-span-7 min-w-0">
-          <div className="ari-card p-5 sm:p-6 flex flex-col gap-5">
+          <div className="ari-card p-4 sm:p-5 flex flex-col gap-4">
             <div className="flex items-center justify-between">
-              <span className="text-xs font-bold uppercase tracking-[0.16em] text-[#8a82a8]">Studio viewport</span>
-              <div className="flex gap-1 p-1 rounded-full bg-[var(--mist)]">
-                {(["2d", "3d"] as const).map((m) => (
-                  <button key={m} type="button" onClick={() => setViewMode(m)}
-                    className={`px-4 py-1.5 rounded-full text-xs font-bold ${viewMode === m ? "bg-[var(--ink)] text-white" : ""}`}>
-                    {m === "2d" ? "Picture" : "3D (soon)"}
-                  </button>
-                ))}
+              <span className="ari-lab">Runway{looks > 0 ? ` · Look ${String(looks).padStart(3, "0")}` : ""}</span>
+              <div className="flex gap-5 ari-lab">
+                <button type="button" onClick={() => setViewMode("2d")} aria-pressed={viewMode === "2d"}
+                  className={viewMode === "2d" ? "border-b-2 border-[var(--ink)]" : "text-[var(--faint)]"}>Picture</button>
+                <button type="button" onClick={() => setViewMode("3d")} aria-pressed={viewMode === "3d"}
+                  className={viewMode === "3d" ? "border-b-2 border-[var(--ink)]" : "text-[var(--faint)]"}>3D soon</button>
               </div>
             </div>
 
-            <div className="ari-grid-paper rounded-[20px] border-2 border-[var(--ink)] relative overflow-hidden flex items-center justify-center aspect-square w-full max-h-[70vh] mx-auto">
+            <div className="ari-view">
               {loading && (
-                <div className="absolute inset-0 z-10 flex flex-col items-center justify-center gap-4 bg-white/80 backdrop-blur-sm text-center px-6">
-                  <div className="ari-psy w-16 h-16 rounded-full" />
-                  <p className="ari-display text-xl font-bold">Cooking your look</p>
-                  <p className="text-xs text-[#6b6488] max-w-xs">The first request can take up to a minute while the engine wakes up.</p>
+                <div className="absolute inset-0 z-10 flex flex-col items-center justify-center gap-4 bg-white/90 text-center px-6">
+                  <div className="ari-spin" />
+                  <p className="ari-serif text-2xl font-bold">Making your look</p>
+                  <p className="text-xs text-[var(--muted)] max-w-xs">The first request can take up to a minute while the engine wakes up.</p>
                 </div>
               )}
               {viewMode === "3d" ? (
                 <div className="text-center px-6">
-                  <Sparkles className="w-10 h-10 mx-auto mb-3" />
-                  <p className="ari-display text-2xl font-bold">3D is on the way</p>
-                  <p className="text-sm text-[#6b6488]">Spin your design in 3D. Not ready yet.</p>
+                  <p className="ari-serif text-3xl font-bold">3D is coming</p>
+                  <p className="text-sm text-[var(--muted)] mt-1">Turn your design around in 3D. Not ready yet.</p>
                 </div>
               ) : acieData?.image_url ? (
-                <img src={acieData.image_url} alt={acieData.concept_title} className="w-full h-full object-contain" />
+                <>
+                  <img src={acieData.image_url} alt={acieData.concept_title} className="w-full h-full object-contain" />
+                  <span className="absolute left-3 top-3 bg-[var(--ink)] text-white ari-lab text-[10px] px-2 py-1">New</span>
+                </>
               ) : (
-                <div className="text-center px-6 space-y-3">
-                  <div className="ari-psy w-20 h-20 rounded-full mx-auto opacity-90" />
-                  <p className="ari-display text-2xl font-bold">Your look appears here</p>
-                  <p className="text-sm text-[#6b6488]">Pick what you are making, describe it, press Generate.</p>
+                <div className="text-center px-6 flex flex-col items-center gap-5">
+                  <span className="ari-q" style={{ width: 64, height: 64, fontSize: 38 }}>?</span>
+                  <div>
+                    <p className="ari-serif text-3xl font-bold">Your look appears here</p>
+                    <p className="text-sm text-[var(--muted)] mt-1">Describe a piece, then press <span className="font-semibold text-[var(--ink)]">Generate look</span>.</p>
+                  </div>
                 </div>
               )}
             </div>
 
             {error && (
-              <p className="text-sm font-semibold rounded-xl px-4 py-3 border-2" style={{ borderColor: "var(--pink)", color: "#b3124f", background: "#fff0f6" }}>{error}</p>
+              <p role="alert" className="text-sm font-medium border-[1.5px] border-[var(--ink)] px-4 py-3">{error}</p>
             )}
 
-            {acieData && (
-              <div className="space-y-3">
-                <h2 className="ari-display text-2xl sm:text-3xl font-extrabold leading-tight">{acieData.concept_title}</h2>
-                <p className="text-sm text-[#4b4468] leading-relaxed">{acieData.ai_reasoning}</p>
-                {acieData.degraded && (
-                  <p className="text-xs text-[#6b6488]">Backup image engine used this time. Press Generate again for the main one.</p>
+            <div className="flex flex-wrap items-end justify-between gap-5">
+              <div className="min-w-0 max-w-xl">
+                <h2 className="ari-serif text-[26px] sm:text-[30px] font-bold leading-[1.05] tracking-[-0.02em]">
+                  {acieData ? acieData.concept_title : "Awaiting your brief"}
+                </h2>
+                <p className="ari-serif italic text-[14px] text-[var(--muted)] mt-2 leading-snug">
+                  {acieData ? acieData.ai_reasoning : "Your design notes will appear here."}
+                </p>
+                {acieData?.degraded && (
+                  <p className="text-xs text-[var(--faint)] mt-2">Backup image engine used this time. Press Generate again for the main one.</p>
                 )}
               </div>
-            )}
-
-            <div className="flex flex-wrap items-center justify-between gap-3 pt-4 border-t-2 border-[var(--line)]">
-              <div className="flex items-center gap-3">
-                <span className="text-xs font-bold uppercase tracking-wider text-[#8a82a8]">Palette</span>
+              <div>
+                <p className="ari-lab text-[10px] text-[var(--muted)] mb-2 sm:text-right">Wardrobe {wardrobe.length} / {SLOTS}</p>
                 <div className="flex gap-2">
-                  {(acieData?.color_palette?.length ? acieData.color_palette : ["#ff3d8b", "#ffb400", "#12d6a8", "#2db7ff", "#7b3ff2"]).map((c, i) => (
-                    <span key={i} title={c} className="w-6 h-6 rounded-full border-2 border-[var(--ink)]" style={{ background: c }} />
+                  {Array.from({ length: SLOTS }).map((_, i) => {
+                    const item = wardrobe[i];
+                    return item ? (
+                      <button key={i} type="button" className="ari-slot" data-filled="true"
+                        aria-current={acieData === item} aria-label={`Open look: ${item.concept_title}`}
+                        onClick={() => { setAcieData(item); setViewMode("2d"); }}>
+                        <img src={item.image_url} alt="" />
+                      </button>
+                    ) : (
+                      <span key={i} className="ari-slot" data-filled="false" />
+                    );
+                  })}
+                </div>
+              </div>
+            </div>
+
+            <div className="flex flex-wrap items-center justify-between gap-3 pt-4 border-t-[1.5px] border-[var(--ink)]">
+              <div className="flex items-center gap-3">
+                <span className="ari-lab text-[10px] text-[var(--muted)]">Palette</span>
+                <div className="flex gap-2">
+                  {(acieData?.color_palette?.length ? acieData.color_palette : ["#111111", "#6b6b6b", "#bdbdbd", "#ffffff"]).map((c, i) => (
+                    <span key={i} title={c} className="w-5 h-5 rounded-full border-2 border-[var(--ink)]" style={{ background: c }} />
                   ))}
                 </div>
               </div>
               {acieData?.image_url && (
-                <a href={acieData.image_url} download="ari-look.jpg" className="ari-icon-btn">
-                  <Download className="w-4 h-4" /> Save picture
+                <a href={acieData.image_url} download="ari-look.jpg" className="ari-tool">
+                  <Download className="w-3.5 h-3.5" /> Save picture
                 </a>
               )}
             </div>
           </div>
         </section>
       </main>
+
+      <footer className="ari-floor" aria-hidden="true" />
     </div>
   );
 }
-
